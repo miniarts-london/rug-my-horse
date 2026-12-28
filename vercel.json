@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "crons": [
+    { "path": "/api/evening", "schedule": "0 16 * * *" },
+    { "path": "/api/evening", "schedule": "0 17 * * *" }
+  ]
+}

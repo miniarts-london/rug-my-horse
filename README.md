@@ -41,9 +41,40 @@ npx expo start --go
 
 Scan the QR code with your phone. To install the app properly, see the [app's README](mobile/README.md).
 
+## Evening email (optional)
+
+When this is hosted on Vercel, `api/evening.mjs` can email you tonight's rug between 5 and 6 pm UK time. It sends from a Gmail account that has 2-Step Verification.
+
+Add these in Vercel under Settings > Environment Variables, for Production. Never put them in the code.
+
+| Name | Value |
+|---|---|
+| `GMAIL_USER` | The Gmail address to send from |
+| `GMAIL_APP_PASSWORD` | An [app password](https://myaccount.google.com/apppasswords) for that account, not its normal password |
+| `CRON_SECRET` | A long random value, such as the output of `openssl rand -hex 32` |
+| `PEOPLE` | Who gets an email, as in the example below |
+
+```json
+[
+  { "email": "you@example.com", "horse": "Bella", "place": "Newmarket, Suffolk" },
+  { "email": "friend@example.com", "horse": "Star", "place": "Hexham, Northumberland",
+    "limits": { "none": 15, "fleece": 10, "light": 5, "mid": 0 } }
+]
+```
+
+`horse` and `limits` are optional. Changes to these values need a redeploy. The emails don't use the settings chosen on the web page or in the app.
+
+To send the emails straight away as a test:
+
+```
+curl -H "Authorization: Bearer YOUR_CRON_SECRET" "https://YOUR-SITE.vercel.app/api/evening?test"
+```
+
+To change the time, edit `SEND_HOUR` in `lib/evening.mjs` and the two UTC hours in `vercel.json`. Run `npm install` and `npm test` in this folder to check changes.
+
 ## Privacy
 
-There is no account. Your chosen place, settings, and your horse's name and photo stay on your phone, or in your browser for the web page. Town searches and the location's coordinates are sent to Open-Meteo to get the forecast. When you use your phone's location, the coordinates are first rounded to about 1 km.
+There is no account. Your chosen place, settings, and your horse's name and photo stay on your phone, or in your browser for the web page. If you set up the evening email, the addresses, horse names and places you enter are stored in your Vercel project. Town searches and the location's coordinates are sent to Open-Meteo to get the forecast. When you use your phone's location, the coordinates are first rounded to about 1 km.
 
 ## Credits
 
