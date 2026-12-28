@@ -36,16 +36,39 @@ h2{font-size:20px;margin:0 0 10px}
 #bands{list-style:none;margin:0 0 26px;padding:0}
 #bands li{display:flex;justify-content:space-between;padding:10px 12px;border-radius:10px}
 #bands .on{background:var(--ink);color:#123534;font-weight:700}
+#top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.quiet{background:#24504d;color:var(--ink);font-weight:500}
+button:disabled{opacity:.4;cursor:default}
+dialog{width:min(560px,calc(100vw - 16px));max-width:none;max-height:calc(100dvh - 24px);overflow:auto;border:0;border-radius:16px;padding:0 16px 22px;background:var(--field);color:var(--ink)}
+dialog::backdrop{background:#000a}
+dialog header{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;margin:0 -16px;padding:12px 16px}
+dialog h2{margin:20px 0 4px}dialog header h2{margin:0;font-size:24px}
+dialog p{margin:0 0 8px;font-size:15px;color:var(--soft)}
+.step{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 8px;padding:5px 0}
+.step div{display:flex;align-items:center;gap:4px}
+.step div button{width:48px;padding:0}
+#placeName{flex:1 1 140px}
+#cancel{width:100%;margin-top:8px}
+#note:empty{min-height:0}
+.step output{min-width:54px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+#horseName{width:100%}
+#photoRow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px}
+.photo{width:80px;height:80px;flex:none;border-radius:50%;object-fit:cover;background:#24504d}
+#photoNote:empty{display:none}#photoNote{color:var(--straw)}
+#result{display:flex;align-items:center;gap:14px}
+#name{margin:6px 0 0;color:var(--straw);font-weight:700;overflow-wrap:anywhere}
+#reset{width:100%;margin-top:14px}
 footer{font-size:14px;color:var(--soft)}a{color:inherit}
 </style>
 </head>
 <body>
 <header><div class="in">
-  <label for="q">Where is your horse?</label>
+  <div id="top"><label for="q" id="where">Where is your horse?</label><button type="button" class="quiet" id="open">Settings</button></div>
   <form id="find"><input id="q" type="search" placeholder="Town or village" autocomplete="off" required><button>Search</button></form>
+  <button type="button" class="quiet" id="cancel" aria-label="Keep the current location" hidden>Cancel</button>
   <ul id="places"></ul>
   <p id="note" role="status"></p>
-  <div aria-live="polite"><h1 id="pick">Horse rug tonight</h1><p id="why">Choose a location to see which rug to use.</p></div>
+  <div aria-live="polite"><div id="result"><img class="photo" id="photo" alt="" hidden><div><p id="name" hidden></p><h1 id="pick">Horse rug tonight</h1></div></div><p id="why">Choose a location to see which rug to use.</p></div>
   <svg viewBox="40 20 350 250" role="img" aria-label="A horse wearing a rug">
     <circle cx="86" cy="58" r="17" fill="#f7f1e3"/>
     <path d="M-600 236Q0 216 215 232T1000 226V400H-600Z" fill="#0b2423"/>
@@ -64,16 +87,46 @@ footer{font-size:14px;color:var(--soft)}a{color:inherit}
   <h2>Rug for the average temperature</h2><ul id="bands"></ul>
   <footer>Weather by <a href="https://open-meteo.com/">Open-Meteo</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). The average doesn't allow for rain, wind, clipping or shelter.</footer>
 </div></main>
+<dialog id="settings" aria-labelledby="setTitle">
+  <header><h2 id="setTitle">Settings</h2><button type="button" id="done">Done</button></header>
+  <h2>Location</h2>
+  <div class="step"><span id="placeName"></span><button type="button" class="quiet" id="change"></button></div>
+  <h2><label for="horseName">Horse name</label></h2>
+  <input id="horseName" maxlength="30" placeholder="Optional" autocomplete="off">
+  <h2>Upload photo</h2>
+  <div id="photoRow"><img class="photo" id="photoPreview" alt="Your horse's photo" hidden><button type="button" class="quiet" id="choosePhoto">Choose photo</button><button type="button" class="quiet" id="removePhoto" aria-label="Remove photo" hidden>Remove</button></div>
+  <input type="file" id="photoFile" accept="image/*" hidden>
+  <p id="photoNote" role="status"></p>
+  <p>The name and photo stay in this browser.</p>
+  <h2>Rug limits</h2>
+  <p>The average temperature each option starts from. Mid weight and heavy weight share a limit, so changing one moves the other.</p>
+  <div id="limitSteps"></div>
+  <h2>Night</h2>
+  <div id="nightSteps"></div>
+  <button type="button" class="quiet" id="reset">Reset limits and night</button>
+</dialog>
 <script>
-// === Settings (step 2 makes these editable) ===
+// === Settings. Keep in step with mobile/src/rug.ts ===
+const DEFAULTS = { limits: { none: 15, fleece: 10, light: 5, mid: 0 }, night: { start: 18, end: 8 } };
+const signed = n => String(n).replace('-', '−');
 // Warmest first. An average exactly on a limit gets the lighter rug.
-const RUGS = [
-  { name: 'Fleece',       min: 10,        range: '10°C and above', colour: '#e4d3b0', quilt: 0 },
-  { name: 'Light weight', min: 5,         range: '5 to 10°C',      colour: '#6fb7d6', quilt: 0 },
-  { name: 'Mid weight',   min: 0,         range: '0 to 5°C',       colour: '#d9583f', quilt: 0.6 },
-  { name: 'Heavy',        min: -Infinity, range: 'Below 0°C',      colour: '#a3264a', quilt: 1 },
+const makeRugs = ({ none, fleece, light, mid }) => [
+  { name: 'No rug',       min: none,      range: `${signed(none)}°C and above`,             quilt: 0 },
+  { name: 'Fleece',       min: fleece,    range: `${signed(fleece)} to ${signed(none)}°C`,  colour: '#e4d3b0', quilt: 0 },
+  { name: 'Light weight', min: light,     range: `${signed(light)} to ${signed(fleece)}°C`, colour: '#6fb7d6', quilt: 0 },
+  { name: 'Mid weight',   min: mid,       range: `${signed(mid)} to ${signed(light)}°C`,    colour: '#d9583f', quilt: 0.6 },
+  { name: 'Heavy weight', min: -Infinity, range: `Below ${signed(mid)}°C`,                  colour: '#a3264a', quilt: 1 },
 ];
-const NIGHT = { start: 18, end: 8 };
+// Limits stay in order from -20 to 30. The night always crosses midnight, which nightHours relies on.
+const validLimits = l => !!l && [30, l.none, l.fleece, l.light, l.mid, -20].every((v, i, all) =>
+  Number.isInteger(v) && (i === 0 || (i === 1 || i === 5 ? v <= all[i - 1] : v < all[i - 1])));
+const validNight = n => !!n && Number.isInteger(n.start) && Number.isInteger(n.end) && n.start >= 15 && n.start <= 23 && n.end >= 4 && n.end <= 11;
+let settings = { ...DEFAULTS };
+try {
+  const saved = JSON.parse(localStorage.getItem('settings')) || {};
+  if (validLimits(saved.limits)) settings.limits = saved.limits;
+  if (validNight(saved.night)) settings.night = saved.night;
+} catch {}
 
 // === Weather source. To change provider, replace this object and keep the two return shapes. ===
 const weather = {
@@ -88,11 +141,12 @@ const weather = {
     const d = await this.get('https://geocoding-api.open-meteo.com/v1/search?count=10&language=en&format=json&name=' + encodeURIComponent(text));
     return (d.results || []).map(p => ({ name: p.name, area: [p.admin2, p.admin1, p.country].filter((x, i, all) => x && x !== p.name && all.indexOf(x) === i).join(', '), lat: p.latitude, lon: p.longitude }));
   },
-  // -> { now: 'YYYY-MM-DDTHH:MM' at the location, hours: [{ time, temp }] in the location's local time }
+  // -> { offset: the location's seconds from UTC, savedAt: ms, hours: [{ time, temp }] in the location's local time }
+  // Seven days, so a saved copy lasts without a connection.
   async forecast(place) {
-    const d = await this.get(`https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}&hourly=temperature_2m&temperature_unit=celsius&timezone=auto&past_days=1&forecast_days=3`);
+    const d = await this.get(`https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}&hourly=temperature_2m&temperature_unit=celsius&timezone=auto&past_days=1&forecast_days=7`);
     return {
-      now: new Date(Date.now() + d.utc_offset_seconds * 1000).toISOString().slice(0, 16),
+      offset: d.utc_offset_seconds, savedAt: Date.now(),
       hours: d.hourly.time.map((time, i) => ({ time, temp: d.hourly.temperature_2m[i] })),
     };
   },
@@ -102,8 +156,10 @@ const weather = {
 const addDays = (day, n) => new Date(Date.parse(day + 'T00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const hh = h => String(h).padStart(2, '0') + ':00';
 
+const localNow = offset => new Date(Date.now() + offset * 1000).toISOString().slice(0, 16);
 // Before the night's end hour we are still in the night that began yesterday.
-function nightHours({ now, hours }, night) {
+function nightHours({ offset, hours }, night) {
+  const now = localNow(offset);
   const today = now.slice(0, 10);
   const first = +now.slice(11, 13) < night.end ? addDays(today, -1) : today;
   const from = `${first}T${hh(night.start)}`, to = `${addDays(first, 1)}T${hh(night.end)}`;
@@ -119,23 +175,33 @@ const pickRug = (avg, rugs) => rugs.find(r => avg >= r.min);
 // === Screen ===
 const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+let shown = null; // the place and forecast on screen, so new settings can be applied to them
+let changing = false; // choosing a different place, from Settings
+let current = null, failed = false; // the chosen place, and whether its last download failed
 let request = 0; // ignores answers that arrive after a newer request
 
 function drawBands(rug) {
-  $('bands').replaceChildren(...RUGS.map(r => { const li = el('li', null, r === rug ? 'on' : ''); li.append(el('span', r.name), el('span', r.range)); return li; }));
+  $('bands').replaceChildren(...makeRugs(settings.limits).map(r => { const li = el('li', null, r.name === rug?.name ? 'on' : ''); li.append(el('span', r.name), el('span', r.range)); return li; }));
 }
+const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
+const recall = key => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
+const savedLabel = ms => new Date(ms).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const OUT_OF_DATE = 'The saved forecast is out of date. Connect to the internet to get a new one.';
+
 function clearPick(title, why) {
+  shown = null;
   $('pick').textContent = title; $('why').textContent = why; $('detail').hidden = true;
   $('rugArt').style.display = 'none'; drawBands();
 }
 function show(place, list) {
-  const avg = average(list), rug = pickRug(avg, RUGS), temps = list.map(h => h.temp);
+  const { night, limits } = settings;
+  const avg = average(list), rug = pickRug(avg, makeRugs(limits)), temps = list.map(h => h.temp);
   const low = Math.min(...temps), high = Math.max(...temps);
   $('pick').textContent = rug.name;
   $('why').textContent = `${place.name} averages ${deg(avg)}°C tonight. The coldest hour is ${deg(low)}°C.`;
-  $('rugArt').style.display = ''; $('quilt').style.opacity = rug.quilt;
-  document.documentElement.style.setProperty('--rug', rug.colour);
-  $('nightTitle').textContent = `Hour by hour, ${hh(NIGHT.start)} to ${hh(NIGHT.end)}`;
+  $('rugArt').style.display = rug.colour ? '' : 'none'; $('quilt').style.opacity = rug.quilt;
+  if (rug.colour) document.documentElement.style.setProperty('--rug', rug.colour);
+  $('nightTitle').textContent = `Hour by hour, ${hh(night.start)} to ${hh(night.end)}`;
   $('hours').replaceChildren(...list.map(h => {
     const li = el('li'), track = el('span'), bar = el('i');
     bar.style.width = 8 + 92 * (h.temp - low) / (high - low || 1) + '%';
@@ -145,14 +211,55 @@ function show(place, list) {
 }
 async function choose(place) {
   const id = ++request;
-  $('places').replaceChildren(); $('q').value = place.name; $('note').textContent = 'Getting the forecast…';
+  current = place; failed = false; changing = false; drawSearch(); store('place', place);
+  $('places').replaceChildren(); $('note').textContent = 'Getting the forecast…';
   clearPick(place.name, place.area);
   try {
     const f = await weather.forecast(place);
     if (id !== request) return;
-    show(place, nightHours(f, NIGHT)); $('note').textContent = '';
-  } catch (e) { if (id === request) $('note').textContent = e.busy ? 'The weather service has reached its limit for now. Try again later.' : "Couldn't get the forecast. Check your connection and search again."; }
+    show(place, nightHours(f, settings.night)); keep(place, f); $('note').textContent = '';
+  } catch (e) { if (id !== request) return; failed = true; $('note').textContent = e.busy ? 'The weather service has reached its limit for now. Try again later.' : "Couldn't get the forecast. Check your connection and search again."; }
 }
+// Draws the forecast held in `shown` for the current night. False if there is none, or it has run out.
+function redraw() {
+  if (!shown) return false;
+  try { show(shown.place, nightHours(shown.forecast, settings.night)); return true; }
+  catch { const { place } = shown; clearPick(place.name, place.area); $('note').textContent = OUT_OF_DATE; return false; }
+}
+// Downloads a newer forecast, keeping the current one on screen until it arrives.
+async function refresh() {
+  const place = current;
+  if (!place || $('places').children.length) return;
+  const id = ++request;
+  try {
+    const f = await weather.forecast(place), list = nightHours(f, settings.night);
+    if (id !== request) return;
+    keep(place, f); show(place, list); $('note').textContent = ''; failed = false;
+  } catch {
+    if (id !== request) return;
+    failed = true;
+    if (redraw()) $('note').textContent = `Couldn't update. Showing the forecast saved ${savedLabel(shown.forecast.savedAt)}.`;
+  }
+}
+function keep(place, forecast) { shown = { place, forecast }; store('forecast', { lat: place.lat, lon: place.lon, ...forecast }); }
+
+// The search only shows until a place is chosen. After that it is reached from Settings.
+function drawSearch() {
+  const searching = !current || changing;
+  $('find').hidden = !searching; $('cancel').hidden = !changing;
+  $('where').textContent = searching ? `Where is ${horse.name.trim() || 'your horse'}?` : 'Horse rug tonight';
+  $('placeName').textContent = current ? [current.name, current.area].filter(Boolean).join(', ') : 'Not chosen yet';
+  $('change').textContent = current ? 'Change location' : 'Choose location';
+}
+$('change').addEventListener('click', () => {
+  ++request; changing = !!current; $('settings').close();
+  $('places').replaceChildren(); $('note').textContent = ''; $('q').value = ''; drawSearch(); $('q').focus();
+});
+$('cancel').addEventListener('click', () => {
+  ++request; changing = false; $('places').replaceChildren(); $('note').textContent = ''; drawSearch(); $('open').focus();
+  if (shown) refresh(); else choose(current);
+});
+
 $('find').addEventListener('submit', async ev => {
   ev.preventDefault();
   const id = ++request, text = $('q').value.trim();
@@ -168,7 +275,90 @@ $('find').addEventListener('submit', async ev => {
     }));
   } catch (e) { if (id === request) $('note').textContent = "Couldn't search. Check your connection and try again."; }
 });
+
+// === Settings panel ===
+function changeSettings(next) {
+  settings = next;
+  store('settings', settings);
+  if (!redraw()) drawBands();
+  drawSteps();
+}
+function stepper(label, group, key, format, valid) {
+  const row = el('div', null, 'step'), box = el('div'), value = format(settings[group][key]);
+  const button = (text, by, word) => {
+    const next = { ...settings[group], [key]: settings[group][key] + by }, b = el('button', text, 'quiet');
+    b.type = 'button'; b.disabled = !valid(next); b.dataset.step = label + by;
+    b.setAttribute('aria-label', `${label}: ${word} from ${value}`);
+    b.addEventListener('click', () => changeSettings({ ...settings, [group]: next }));
+    return b;
+  };
+  box.append(button('−', -1, 'decrease'), el('output', value), button('+', 1, 'increase'));
+  row.append(el('span', label), box); return row;
+}
+function drawSteps() {
+  const focused = document.activeElement?.dataset.step; // redrawing would otherwise lose keyboard focus
+  const degrees = n => signed(n) + '°C';
+  $('limitSteps').replaceChildren(...[['No rug from', 'none'], ['Fleece from', 'fleece'], ['Light weight from', 'light'], ['Mid weight from', 'mid'], ['Heavy weight below', 'mid']]
+    .map(([label, key]) => stepper(label, 'limits', key, degrees, validLimits)));
+  $('nightSteps').replaceChildren(stepper('Starts', 'night', 'start', hh, validNight), stepper('Ends', 'night', 'end', hh, validNight));
+  if (focused) [...document.querySelectorAll('[data-step]')].find(b => b.dataset.step === focused)?.focus();
+}
+$('open').addEventListener('click', () => { drawSteps(); $('settings').showModal(); });
+$('done').addEventListener('click', () => $('settings').close());
+$('settings').addEventListener('click', ev => { if (ev.target === $('settings')) $('settings').close(); });
+$('reset').addEventListener('click', () => changeSettings({ ...DEFAULTS }));
 drawBands();
+
+// === Horse name and photo ===
+const horse = { name: '', photo: null, ...recall('horse') };
+if (typeof horse.name !== 'string') horse.name = '';
+if (!/^data:image\/jpeg;base64,/.test(horse.photo)) horse.photo = null;
+function drawHorse() {
+  const name = horse.name.trim();
+  drawSearch();
+  $('name').textContent = name; $('name').hidden = !name;
+  $('photo').alt = `Photo of ${name || 'your horse'}`;
+  for (const id of ['photo', 'photoPreview']) { $(id).hidden = !horse.photo; if (horse.photo) $(id).src = horse.photo; else $(id).removeAttribute('src'); }
+  $('choosePhoto').textContent = horse.photo ? 'Change photo' : 'Choose photo'; $('removePhoto').hidden = !horse.photo;
+}
+// Cropped to a small square, so it fits in the browser's storage.
+async function squarePhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    const side = Math.min(img.naturalWidth, img.naturalHeight), c = document.createElement('canvas'); c.width = c.height = 400;
+    c.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 400, 400);
+    return c.toDataURL('image/jpeg', 0.8);
+  } finally { URL.revokeObjectURL(url); }
+}
+$('horseName').value = horse.name;
+$('horseName').addEventListener('input', () => { horse.name = $('horseName').value; store('horse', horse); drawHorse(); });
+$('choosePhoto').addEventListener('click', () => $('photoFile').click());
+$('photoFile').addEventListener('change', async () => {
+  const file = $('photoFile').files[0]; $('photoFile').value = ''; $('photoNote').textContent = '';
+  if (!file) return;
+  try { horse.photo = await squarePhoto(file); store('horse', horse); drawHorse(); }
+  catch { $('photoNote').textContent = "Couldn't use that photo. Try another one."; }
+});
+$('removePhoto').addEventListener('click', () => { horse.photo = null; store('horse', horse); drawHorse(); $('choosePhoto').focus(); });
+drawHorse();
+
+// === Saved place and forecast ===
+const savedPlace = recall('place'), savedForecast = recall('forecast');
+if (typeof savedPlace?.name === 'string' && Number.isFinite(savedPlace.lat) && Number.isFinite(savedPlace.lon)) {
+  if (savedForecast?.lat === savedPlace.lat && savedForecast.lon === savedPlace.lon && Array.isArray(savedForecast.hours)) {
+    current = savedPlace; drawSearch();
+    shown = { place: savedPlace, forecast: savedForecast };
+    redraw(); refresh();
+  } else choose(savedPlace);
+}
+// Refresh when the connection or the page comes back, every 30 seconds after a failure, otherwise hourly.
+const idle = () => !document.hidden && !changing && (failed || !$('note').textContent || $('note').textContent === OUT_OF_DATE);
+addEventListener('online', () => { if (idle()) refresh(); });
+document.addEventListener('visibilitychange', () => { if (idle()) refresh(); });
+setInterval(() => { if (idle() && (failed || !shown || Date.now() - shown.forecast.savedAt > 36e5)) refresh(); }, 30000);
+// Keeps a copy of this page so it opens without a connection.
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, Keyboard, Linking, Platform, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { AccessibilityInfo, AppState, Image, Keyboard, Linking, Platform, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from './src/components/Button';
 import { HorseArt } from './src/components/HorseArt';
@@ -9,25 +9,30 @@ import { RugBands } from './src/components/RugBands';
 import { SettingsSheet } from './src/components/SettingsSheet';
 import { Txt } from './src/components/Txt';
 import { LocationRefused, currentPlace } from './src/location';
-import { DEFAULTS, average, deg, hh, makeRugs, nightHours, pickRug } from './src/rug';
+import { photoUri } from './src/photo';
+import { DEFAULTS, average, deg, hh, localNow, makeRugs, nightHours, pickRug, savedLabel } from './src/rug';
 import type { Forecast, Settings } from './src/rug';
-import { loadPlace, loadSettings, savePlace, saveSettings } from './src/storage';
+import { loadForecast, loadPlace, loadSettings, saveForecast, savePlace, saveSettings } from './src/storage';
 import { colours } from './src/theme';
 import { BusyError, weather } from './src/weather';
 import type { Place } from './src/weather';
 
 const NO_FORECAST = "Couldn't get the forecast. Check your connection and try again.";
+const OUT_OF_DATE = 'The saved forecast is out of date. Connect to the internet to get a new one.';
+const HOUR = 36e5;
 
 function Main() {
   const insets = useSafeAreaInsets();
   const [settings, setSettings] = useState<Settings>(DEFAULTS);
   // The phone owns the text while typing; sending it back through state can drop letters.
   const query = useRef('');
-  const [filled, setFilled] = useState({ text: '', key: 0 });
+  const [loaded, setLoaded] = useState(false); // saved place read, so the search doesn't flash up first
+  const [changing, setChanging] = useState(false); // choosing a different place, from Settings
   const [note, setNote] = useState('');
   const [found, setFound] = useState<Place[]>([]);
   const [place, setPlace] = useState<Place | null>(null);
   const [forecast, setForecast] = useState<Forecast | null>(null);
+  const [now, setNow] = useState(Date.now); // moves on, so a saved forecast shows the right night
   const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -38,23 +43,35 @@ function Main() {
   const night = useMemo(() => {
     if (!forecast) return null;
     try {
-      const list = nightHours(forecast, settings.night), avg = average(list);
+      const list = nightHours({ now: localNow(forecast.offset, now), hours: forecast.hours }, settings.night), avg = average(list);
       return { list, avg, low: Math.min(...list.map(h => h.temp)), rug: pickRug(avg, rugs) };
     } catch {
       return null;
     }
-  }, [forecast, settings.night, rugs]);
+  }, [forecast, now, settings.night, rugs]);
 
   const incomplete = !!forecast && !night;
-  const message = note || (incomplete ? NO_FORECAST : '');
+  const message = incomplete && (failed || !note) ? OUT_OF_DATE
+    : failed && night ? `Couldn't update. Showing the forecast saved ${savedLabel(forecast!.savedAt)}.`
+    : note;
+  const searching = loaded && (!place || changing);
+  const horseName = settings.horseName.trim();
   const title = night ? night.rug.name : place ? place.name : 'Horse rug tonight';
   const why = night && place
     ? `${place.name} averages ${deg(night.avg)}°C tonight. The coldest hour is ${deg(night.low)}°C.`
     : place ? place.area : 'Choose a location to see which rug to use.';
 
-  function fillSearch(text: string) {
-    query.current = text;
-    setFilled(f => ({ text, key: f.key + 1 }));
+  function changePlace() {
+    setSettingsOpen(false);
+    begin('');
+    query.current = '';
+    setChanging(!!place);
+  }
+  function cancelChange() {
+    Keyboard.dismiss();
+    setChanging(false);
+    begin('');
+    if (place) load(place, forecast ? 'quiet' : 'new');
   }
 
   function begin(text: string) {
@@ -62,18 +79,20 @@ function Main() {
     return ++request.current;
   }
 
-  async function load(p: Place, refresh = false) {
-    const id = begin(refresh ? '' : 'Getting the forecast…');
+  // 'new' clears the screen first. 'pull' and 'quiet' keep the current forecast until a newer one arrives.
+  async function load(p: Place, how: 'new' | 'pull' | 'quiet' = 'new') {
+    const id = how === 'quiet' ? ++request.current : begin(how === 'new' ? 'Getting the forecast…' : '');
     setPlace(p);
-    if (refresh) setRefreshing(true);
-    else { setForecast(null); fillSearch(p.name); }
+    if (how === 'pull') setRefreshing(true);
+    if (how === 'new') setForecast(null);
     try {
       const f = await weather.forecast(p);
       if (id !== request.current) return;
-      setForecast(f); setNote('');
+      setForecast(f); setNow(Date.now()); setNote(''); setFailed(false);
+      saveForecast(p, f);
     } catch (e) {
       if (id !== request.current) return;
-      setForecast(null); setFailed(true);
+      setFailed(true);
       setNote(e instanceof BusyError ? 'The weather service has reached its limit for now. Try again later.' : NO_FORECAST);
     }
     setRefreshing(false);
@@ -81,6 +100,7 @@ function Main() {
 
   function choose(p: Place) {
     Keyboard.dismiss();
+    setChanging(false);
     savePlace(p);
     load(p);
   }
@@ -116,23 +136,35 @@ function Main() {
 
   useEffect(() => {
     loadSettings().then(s => { settingsLoaded.current = true; setSettings(s); });
-    loadPlace().then(p => { if (p && request.current === 0) load(p); });
+    loadPlace().then(async p => {
+      const saved = p && await loadForecast(p);
+      setLoaded(true);
+      if (!p) return;
+      if (saved) setForecast(saved);
+      load(p, saved ? 'quiet' : 'new');
+    });
   }, []);
 
   useEffect(() => {
     if (settingsLoaded.current) saveSettings(settings);
   }, [settings]);
 
-  // Refresh on returning to the app, unless a search or its results are on screen.
-  const refresh = useRef(() => {});
-  refresh.current = () => { if (place && !found.length && (!note || failed)) load(place, true); };
+  // Refresh on returning to the app, and while it is open: every 30 seconds until a failed download
+  // succeeds, otherwise hourly. Never while a search or its results are on screen.
+  const refresh = useRef((_force: boolean) => {});
+  refresh.current = force => {
+    setNow(Date.now());
+    const due = force || failed || (!!forecast && Date.now() - forecast.savedAt > HOUR);
+    if (due && place && !changing && !found.length && (!note || failed)) load(place, 'quiet');
+  };
   useEffect(() => {
     let away = false;
     const sub = AppState.addEventListener('change', state => {
       if (state === 'background') away = true;
-      else if (state === 'active' && away) { away = false; refresh.current(); }
+      else if (state === 'active' && away) { away = false; refresh.current(true); }
     });
-    return () => sub.remove();
+    const timer = setInterval(() => { if (AppState.currentState === 'active') refresh.current(false); }, 30_000);
+    return () => { sub.remove(); clearInterval(timer); };
   }, []);
 
   // Android announces these through accessibilityLiveRegion.
@@ -149,30 +181,41 @@ function Main() {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
         refreshControl={<RefreshControl refreshing={refreshing} enabled={!!place} tintColor={colours.straw}
-          progressViewOffset={insets.top} onRefresh={() => { if (place) load(place, true); }} />}
+          progressViewOffset={insets.top} onRefresh={() => { if (place) load(place, 'pull'); }} />}
       >
         <View style={styles.overscroll} />
         <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
           <View style={[styles.column, sides]}>
             <View style={styles.top}>
-              <Txt style={styles.question}>Where is your horse?</Txt>
+              <Txt style={styles.question}>{searching ? `Where is ${horseName || 'your horse'}?` : 'Horse rug tonight'}</Txt>
               <Button quiet title="Settings" onPress={() => setSettingsOpen(true)} />
             </View>
-            <View style={styles.form}>
-              <TextInput key={filled.key} style={styles.input} defaultValue={filled.text}
-                onChangeText={text => { query.current = text; }} onSubmitEditing={search}
-                accessibilityLabel="Where is your horse?" placeholder="Town or village" placeholderTextColor="#5d7370"
-                returnKeyType="search" autoCorrect={false} autoComplete="off" clearButtonMode="while-editing" selectTextOnFocus />
-              <Button title="Search" onPress={search} />
-            </View>
-            <Button quiet title="Use my current location" onPress={locate} style={styles.locate} />
-            <Txt style={styles.note} accessibilityLiveRegion="polite">{message}</Txt>
-            {(failed || incomplete) && place && <Button title="Try again" onPress={() => load(place)} style={styles.retry} />}
+            {searching && (
+              <>
+                <View style={styles.form}>
+                  <TextInput style={styles.input} onChangeText={text => { query.current = text; }} onSubmitEditing={search}
+                    accessibilityLabel="Where is your horse?" placeholder="Town or village" placeholderTextColor="#5d7370"
+                    returnKeyType="search" autoCorrect={false} autoComplete="off" clearButtonMode="while-editing" />
+                  <Button title="Search" onPress={search} />
+                </View>
+                <Button quiet title="Use my current location" onPress={locate} style={styles.locate} />
+                {changing && <Button quiet title="Cancel" label="Keep the current location" onPress={cancelChange} style={styles.locate} />}
+              </>
+            )}
+            <Txt style={[styles.note, !searching && !message && styles.noNote]} accessibilityLiveRegion="polite">{message}</Txt>
+            {(failed || incomplete) && place && <Button title="Try again" onPress={() => load(place, forecast ? 'pull' : 'new')} style={styles.retry} />}
             {found.map((p, i) => (
               <Button key={i} quiet title={p.area ? `${p.name}, ${p.area}` : p.name} onPress={() => choose(p)} style={styles.place} />
             ))}
             <View accessibilityLiveRegion="polite">
-              <Txt style={styles.pick} accessibilityRole="header">{title}</Txt>
+              <View style={styles.result}>
+                {settings.horsePhoto && <Image source={{ uri: photoUri(settings.horsePhoto) }} style={styles.photo}
+                  accessibilityLabel={`Photo of ${horseName || 'your horse'}`} />}
+                <View style={styles.resultText}>
+                  {!!horseName && <Txt style={styles.name}>{horseName}</Txt>}
+                  <Txt style={styles.pick} accessibilityRole="header">{title}</Txt>
+                </View>
+              </View>
               <Txt style={styles.why}>{why}</Txt>
             </View>
           </View>
@@ -196,7 +239,7 @@ function Main() {
           </Txt>
         </View>
       </ScrollView>
-      <SettingsSheet visible={settingsOpen} settings={settings} onChange={setSettings} onClose={() => setSettingsOpen(false)} />
+      <SettingsSheet place={place} onChangePlace={changePlace} visible={settingsOpen} settings={settings} onChange={setSettings} onClose={() => setSettingsOpen(false)} />
     </View>
   );
 }
@@ -216,9 +259,14 @@ const styles = StyleSheet.create({
   input: { flex: 1, minHeight: 48, borderRadius: 10, paddingHorizontal: 14, fontSize: 17, backgroundColor: colours.ink, color: colours.night },
   locate: { marginTop: 8 },
   note: { marginTop: 10, minHeight: 25, lineHeight: 25, color: colours.straw },
+  noNote: { minHeight: 0, marginTop: 0, lineHeight: 0, height: 0 },
   retry: { marginTop: 6, alignSelf: 'flex-start' },
   place: { marginTop: 6, alignItems: 'flex-start' },
   pick: { fontSize: 36, lineHeight: 40, fontWeight: '700', marginVertical: 6 },
+  result: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  resultText: { flex: 1 },
+  name: { color: colours.straw, fontWeight: '700', marginTop: 6 },
+  photo: { width: 80, height: 80, borderRadius: 40, marginVertical: 6, backgroundColor: colours.panel },
   why: { color: colours.soft, lineHeight: 25 },
   main: { paddingTop: 22 },
   heading: { fontSize: 20, fontWeight: '700', marginBottom: 10 },

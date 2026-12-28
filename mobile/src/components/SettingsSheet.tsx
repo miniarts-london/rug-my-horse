@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Modal, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { AccessibilityInfo, Image, Modal, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { DEFAULTS, END_RANGE, LIMIT_RANGE, START_RANGE, hh } from '../rug';
+import { DEFAULTS, END_RANGE, LIMIT_RANGE, NAME_LENGTH, START_RANGE, hh } from '../rug';
 import type { Limits, Settings } from '../rug';
+import { choosePhoto, deletePhoto, photoUri } from '../photo';
 import { reminderAllowed, turnOffReminder, turnOnReminder } from '../reminder';
 import { colours } from '../theme';
+import type { Place } from '../weather';
 import { Button } from './Button';
 import { Txt } from './Txt';
 
@@ -23,18 +25,19 @@ function Stepper({ label, value, down, up, canDown = true, canUp = true }: StepP
   );
 }
 
-type Props = { visible: boolean; settings: Settings; onChange: (update: (s: Settings) => Settings) => void; onClose: () => void };
+type Props = { place: Place | null; onChangePlace: () => void; visible: boolean; settings: Settings; onChange: (update: (s: Settings) => Settings) => void; onClose: () => void };
 
-export function SettingsSheet({ visible, settings, onChange, onClose }: Props) {
-  const { limits, night, reminder } = settings;
+export function SettingsSheet({ place, onChangePlace, visible, settings, onChange, onClose }: Props) {
+  const { limits, night, reminder, horseName, horsePhoto } = settings;
   const [problem, setProblem] = useState('');
+  const [photoProblem, setPhotoProblem] = useState('');
   const queue = useRef<Promise<unknown>>(Promise.resolve()); // keeps quick taps in order
 
   const report = (text: string) => { setProblem(text); AccessibilityInfo.announceForAccessibility(text); };
 
   useEffect(() => {
     if (!visible) return;
-    setProblem('');
+    setProblem(''); setPhotoProblem('');
     if (!settings.reminder.on) return;
     reminderAllowed().then(ok => {
       if (!ok) report('Notifications are turned off for this app, so the reminder won’t appear. Turn them on in your phone’s settings.');
@@ -61,6 +64,19 @@ export function SettingsSheet({ visible, settings, onChange, onClose }: Props) {
       onChange(s => ({ ...s, reminder: { ...s.reminder, on: false } }));
     });
   }
+  function setPhoto(next: string | null) {
+    if (horsePhoto) deletePhoto(horsePhoto);
+    onChange(s => ({ ...s, horsePhoto: next }));
+  }
+  async function pickPhoto() {
+    setPhotoProblem('');
+    try {
+      const next = await choosePhoto();
+      if (next) setPhoto(next);
+    } catch {
+      setPhotoProblem('Couldn’t use that photo. Try another one.');
+    }
+  }
   function moveReminder(by: number) {
     const m = (reminder.hour * 60 + reminder.minute + by + 1440) % 1440;
     setReminder({ ...reminder, hour: Math.floor(m / 60), minute: m % 60 });
@@ -77,7 +93,27 @@ export function SettingsSheet({ visible, settings, onChange, onClose }: Props) {
             <Txt style={styles.title} accessibilityRole="header">Settings</Txt>
             <Button title="Done" onPress={onClose} />
           </View>
-          <ScrollView contentContainerStyle={styles.content}>
+          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+            <Txt style={styles.heading} accessibilityRole="header">Location</Txt>
+            <View style={styles.row}>
+              <Txt style={styles.label}>{place ? [place.name, place.area].filter(Boolean).join(', ') : 'Not chosen yet'}</Txt>
+              <Button quiet title={place ? 'Change location' : 'Choose location'} onPress={onChangePlace} />
+            </View>
+
+            <Txt style={styles.heading} accessibilityRole="header">Horse name</Txt>
+            <TextInput style={styles.input} defaultValue={horseName} onChangeText={text => onChange(s => ({ ...s, horseName: text }))}
+              accessibilityLabel="Horse name" placeholder="Optional" placeholderTextColor="#5d7370" maxLength={NAME_LENGTH}
+              autoCapitalize="words" autoCorrect={false} autoComplete="off" returnKeyType="done" />
+
+            <Txt style={styles.heading} accessibilityRole="header">Upload photo</Txt>
+            <View style={styles.photoRow}>
+              {horsePhoto && <Image source={{ uri: photoUri(horsePhoto) }} style={styles.photo} accessibilityLabel="Your horse’s photo" />}
+              <Button quiet title={horsePhoto ? 'Change photo' : 'Choose photo'} onPress={pickPhoto} />
+              {horsePhoto && <Button quiet title="Remove" label="Remove photo" onPress={() => setPhoto(null)} />}
+            </View>
+            {!!photoProblem && <Txt style={styles.problem} accessibilityLiveRegion="polite">{photoProblem}</Txt>}
+            <Txt style={styles.hint}>The name and photo stay on this phone.</Txt>
+
             <Txt style={styles.heading} accessibilityRole="header">Rug limits</Txt>
             <Txt style={styles.hint}>The average temperature each option starts from. Mid weight and heavy weight share a limit, so changing one moves the other.</Txt>
             <Stepper label="No rug from" value={degrees(limits.none)} down={() => setLimit('none', -1)} up={() => setLimit('none', 1)}
@@ -122,6 +158,9 @@ const styles = StyleSheet.create({
   content: { padding: 16, paddingBottom: 40, width: '100%', maxWidth: 672, alignSelf: 'center' },
   heading: { fontSize: 20, fontWeight: '700', marginTop: 16, marginBottom: 6 },
   hint: { fontSize: 15, lineHeight: 22, color: colours.soft, marginBottom: 6 },
+  input: { minHeight: 48, borderRadius: 10, paddingHorizontal: 14, fontSize: 17, backgroundColor: colours.ink, color: colours.night },
+  photoRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 8 },
+  photo: { width: 72, height: 72, borderRadius: 36, backgroundColor: colours.panel },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 60 },
   label: { flexShrink: 1 },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 8 },

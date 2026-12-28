@@ -54,6 +54,14 @@
           "color": "#f0cf7a",
           "enableRemoteNotifications": false
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Horse rug uses the photo you choose as your horse's picture.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
       ]
     ]
   }

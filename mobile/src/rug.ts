@@ -1,17 +1,21 @@
 // Pure rug logic, ported from ../../index.html. No React Native imports, so Node can test it.
 export type Hour = { time: string; temp: number };
-export type Forecast = { now: string; hours: Hour[] };
+/** `offset` is the location's seconds from UTC; `savedAt` is when it was downloaded (ms). */
+export type Forecast = { offset: number; savedAt: number; hours: Hour[] };
 export type Night = { start: number; end: number };
 /** Lowest average, in °C, for each option; `none` means no rug. Heavy weight covers everything below `mid`. */
 export type Limits = { none: number; fleece: number; light: number; mid: number };
-export type Settings = { limits: Limits; night: Night; reminder: { on: boolean; hour: number; minute: number } };
+export type Settings = { limits: Limits; night: Night; reminder: { on: boolean; hour: number; minute: number }; horseName: string; /** File name in the app's folder. */ horsePhoto: string | null };
 export type Rug = { name: string; min: number; range: string; /** Missing when the horse needs no rug. */ colour?: string; quilt: number };
 
 export const DEFAULTS: Settings = {
   limits: { none: 15, fleece: 10, light: 5, mid: 0 },
   night: { start: 18, end: 8 },
   reminder: { on: false, hour: 17, minute: 0 },
+  horseName: '',
+  horsePhoto: null,
 };
+export const NAME_LENGTH = 30;
 export const LIMIT_RANGE = { min: -20, max: 30 };
 // These always cross midnight, which nightHours relies on.
 export const START_RANGE = { min: 15, max: 23 };
@@ -34,8 +38,11 @@ export const addDays = (day: string, n: number) =>
   new Date(Date.parse(day + 'T00:00Z') + n * 864e5).toISOString().slice(0, 10);
 export const hh = (h: number) => String(h).padStart(2, '0') + ':00';
 
+/** 'YYYY-MM-DDTHH:MM' at the location, so a saved forecast still finds the right night. */
+export const localNow = (offset: number, ms: number) => new Date(ms + offset * 1000).toISOString().slice(0, 16);
+
 // Before the night's end hour we are still in the night that began yesterday.
-export function nightHours({ now, hours }: Forecast, night: Night): Hour[] {
+export function nightHours({ now, hours }: { now: string; hours: Hour[] }, night: Night): Hour[] {
   const today = now.slice(0, 10);
   const first = +now.slice(11, 13) < night.end ? addDays(today, -1) : today;
   const from = `${first}T${hh(night.start)}`;
@@ -50,6 +57,20 @@ const tenth = (n: number) => Math.round(n * 10) / 10 || 0; // `|| 0` turns -0 in
 export const average = (list: Hour[]) => tenth(list.reduce((s, h) => s + h.temp, 0) / list.length);
 export const deg = (t: number) => tenth(t).toFixed(1);
 export const pickRug = (avg: number, rugs: Rug[]) => rugs.find(r => avg >= r.min)!;
+
+const pad = (n: number) => String(n).padStart(2, '0');
+/** The phone's own time, such as "Mon 28 Dec, 12:34". */
+export function savedLabel(ms: number): string {
+  const d = new Date(ms);
+  const day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()];
+  const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()];
+  return `${day} ${d.getDate()} ${month}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** A saved forecast, or null if it is missing or damaged. */
+export const cleanForecast = (f: any): Forecast | null =>
+  Number.isFinite(f?.offset) && Number.isFinite(f?.savedAt) && Array.isArray(f?.hours) && f.hours.every((h: any) => typeof h?.time === 'string')
+    ? { offset: f.offset, savedAt: f.savedAt, hours: f.hours } : null;
 
 const whole = (v: unknown, min: number, max: number): v is number =>
   Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
@@ -67,5 +88,7 @@ export function cleanSettings(raw: any): Settings {
       ? { start: n.start, end: n.end } : DEFAULTS.night,
     reminder: typeof r?.on === 'boolean' && whole(r.hour, 0, 23) && whole(r.minute, 0, 59)
       ? { on: r.on, hour: r.hour, minute: r.minute } : DEFAULTS.reminder,
+    horseName: typeof raw?.horseName === 'string' ? raw.horseName.slice(0, NAME_LENGTH) : '',
+    horsePhoto: typeof raw?.horsePhoto === 'string' ? raw.horsePhoto : null,
   };
 }

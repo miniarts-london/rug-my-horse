@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEFAULTS, addDays, average, cleanSettings, deg, makeRugs, nightHours, pickRug } from './rug.ts';
+import { DEFAULTS, addDays, average, cleanForecast, cleanSettings, deg, localNow, makeRugs, nightHours, pickRug } from './rug.ts';
 import type { Hour } from './rug.ts';
 
 const rugs = makeRugs(DEFAULTS.limits);
@@ -20,6 +20,18 @@ test('from the end hour, the coming night, across a month end', () =>
   assert.deepEqual(span('2026-02-28T08:00'), ['2026-02-28T18:00', '2026-03-01T07:00', 14]));
 test('custom night hours', () =>
   assert.deepEqual(span('2026-02-28T12:00', { start: 23, end: 4 }), ['2026-02-28T23:00', '2026-03-01T03:00', 5]));
+test('a saved forecast moves on to the right night, then runs out', () => {
+  const at = (iso: string) => nightHours({ now: localNow(3600, Date.parse(iso)), hours: days('2026-02-27', 4) }, DEFAULTS.night)[0].time;
+  assert.equal(at('2026-02-28T06:59Z'), '2026-02-27T18:00');
+  assert.equal(at('2026-02-28T07:00Z'), '2026-02-28T18:00');
+  assert.equal(at('2026-03-01T12:00Z'), '2026-03-01T18:00');
+  assert.throws(() => at('2026-03-03T12:00Z'));
+});
+test('damaged saved forecasts are ignored', () => {
+  assert.equal(cleanForecast(null), null);
+  assert.equal(cleanForecast({ offset: 0, savedAt: 1, hours: [null] }), null);
+  assert.ok(cleanForecast({ offset: 0, savedAt: 1, hours: [{ time: 'x', temp: 1 }] }));
+});
 test('incomplete forecasts are rejected', () => {
   assert.throws(() => nightHours({ now: '2026-02-28T12:00', hours: [] }, DEFAULTS.night));
   const hours = days('2026-02-28', 2).map((h, i) => (i === 20 ? { ...h, temp: null as any } : h));
@@ -45,7 +57,7 @@ test('custom limits change the rug and labels', () => {
 test('bad saved settings fall back to defaults', () => {
   assert.deepEqual(cleanSettings(null), DEFAULTS);
   assert.deepEqual(cleanSettings({ limits: { none: 15, fleece: 1, light: 5, mid: 0 }, night: { start: 2, end: 8 } }), DEFAULTS);
-  const good = { limits: { none: 18, fleece: 12, light: 6, mid: -2 }, night: { start: 20, end: 7 }, reminder: { on: true, hour: 16, minute: 30 } };
+  const good = { limits: { none: 18, fleece: 12, light: 6, mid: -2 }, night: { start: 20, end: 7 }, reminder: { on: true, hour: 16, minute: 30 }, horseName: 'Bella', horsePhoto: 'horse-1.jpg' };
   assert.deepEqual(cleanSettings(good), good);
   assert.deepEqual(cleanSettings({ limits: { fleece: 17, light: 6, mid: -2 } }).limits, { none: 18, fleece: 17, light: 6, mid: -2 });
 });

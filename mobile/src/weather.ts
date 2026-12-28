@@ -27,11 +27,12 @@ export const weather = {
       lon: p.longitude,
     }));
   },
-  // `now` and the hours are both in the location's local time.
+  // Hours are in the location's local time. Seven days, so a saved copy lasts without a connection.
   async forecast(place: Place): Promise<Forecast> {
-    const d = await get(`https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}&hourly=temperature_2m&temperature_unit=celsius&timezone=auto&past_days=1&forecast_days=3`);
+    const d = await get(`https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}&hourly=temperature_2m&temperature_unit=celsius&timezone=auto&past_days=1&forecast_days=7`);
     return {
-      now: new Date(Date.now() + d.utc_offset_seconds * 1000).toISOString().slice(0, 16),
+      offset: d.utc_offset_seconds,
+      savedAt: Date.now(),
       hours: d.hourly.time.map((time: string, i: number) => ({ time, temp: d.hourly.temperature_2m[i] })),
     };
   },
