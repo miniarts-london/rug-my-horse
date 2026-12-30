@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "extra": {
+      "eas": {
+        "projectId": "e6cda59a-f7d9-41c1-872c-d275c030ac1f"
+      }
+    },
+    "android": {
+      "package": "com.miniarts.rugmyhorse"
+    }
+  }
+}
