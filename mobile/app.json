@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Horse rug",
-    "slug": "horse-rug",
+    "slug": "rug-my-horse",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -9,13 +9,13 @@
     "backgroundColor": "#0b2423",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.rugmyhorse.app",
+      "bundleIdentifier": "com.miniarts.rugmyhorse",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
-      "package": "com.rugmyhorse.app",
+      "package": "com.miniarts.rugmyhorse",
       "adaptiveIcon": {
         "backgroundColor": "#123534",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -63,6 +63,11 @@
           "microphonePermission": false
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "e6cda59a-f7d9-41c1-872c-d275c030ac1f"
+      }
+    }
   }
 }

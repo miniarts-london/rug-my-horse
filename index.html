@@ -48,7 +48,10 @@ dialog p{margin:0 0 8px;font-size:15px;color:var(--soft)}
 .step div{display:flex;align-items:center;gap:4px}
 .step div button{width:48px;padding:0}
 #placeName{flex:1 1 140px}
-#cancel{width:100%;margin-top:8px}
+#cancel,#locate{width:100%;margin-top:8px}
+#remindTime{width:130px;flex:none;color-scheme:light}
+#remind{display:grid;gap:8px;margin:8px 0}
+#remind a{display:grid;place-items:center;min-height:48px;border-radius:10px;padding:8px 14px;background:#24504d;color:var(--ink);font-weight:500;text-decoration:none}
 #note:empty{min-height:0}
 .step output{min-width:54px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
 #horseName{width:100%}
@@ -65,6 +68,7 @@ footer{font-size:14px;color:var(--soft)}a{color:inherit}
 <header><div class="in">
   <div id="top"><label for="q" id="where">Where is your horse?</label><button type="button" class="quiet" id="open">Settings</button></div>
   <form id="find"><input id="q" type="search" placeholder="Town or village" autocomplete="off" required><button>Search</button></form>
+  <button type="button" class="quiet" id="locate">Use my current location</button>
   <button type="button" class="quiet" id="cancel" aria-label="Keep the current location" hidden>Cancel</button>
   <ul id="places"></ul>
   <p id="note" role="status"></p>
@@ -104,6 +108,10 @@ footer{font-size:14px;color:var(--soft)}a{color:inherit}
   <h2>Night</h2>
   <div id="nightSteps"></div>
   <button type="button" class="quiet" id="reset">Reset limits and night</button>
+  <h2>Evening reminder</h2>
+  <p>Adds a daily event to your calendar, which alerts you to check the rug. To stop it or change the time, delete the event from your calendar.</p>
+  <div class="step"><label for="remindTime">Time</label><input type="time" id="remindTime" value="17:00" required></div>
+  <div id="remind"><a id="remindFile">Apple or other calendar</a><a id="remindGoogle" target="_blank" rel="noopener">Google Calendar</a></div>
 </dialog>
 <script>
 // === Settings. Keep in step with mobile/src/rug.ts ===
@@ -246,7 +254,7 @@ function keep(place, forecast) { shown = { place, forecast }; store('forecast', 
 // The search only shows until a place is chosen. After that it is reached from Settings.
 function drawSearch() {
   const searching = !current || changing;
-  $('find').hidden = !searching; $('cancel').hidden = !changing;
+  $('find').hidden = $('locate').hidden = !searching; $('cancel').hidden = !changing;
   $('where').textContent = searching ? `Where is ${horse.name.trim() || 'your horse'}?` : 'Horse rug tonight';
   $('placeName').textContent = current ? [current.name, current.area].filter(Boolean).join(', ') : 'Not chosen yet';
   $('change').textContent = current ? 'Change location' : 'Choose location';
@@ -342,6 +350,39 @@ $('photoFile').addEventListener('change', async () => {
 });
 $('removePhoto').addEventListener('click', () => { horse.photo = null; store('horse', horse); drawHorse(); $('choosePhoto').focus(); });
 drawHorse();
+
+// === Current location ===
+$('locate').addEventListener('click', () => {
+  const id = ++request;
+  $('places').replaceChildren(); $('note').textContent = 'Finding your location…';
+  const fail = e => { if (id === request) $('note').textContent = e?.code === 1
+    ? 'Location is turned off for this page. Search for a town instead, or allow it in your browser’s settings.'
+    : "Couldn't find your location. Search for a town instead."; };
+  if (!navigator.geolocation) return fail();
+  const round = n => Math.round(n * 100) / 100; // about 1 km, plenty for a forecast
+  navigator.geolocation.getCurrentPosition(({ coords }) => {
+    if (id === request) choose({ name: 'Current location', area: '', lat: round(coords.latitude), lon: round(coords.longitude) });
+  }, fail, { timeout: 20000, maximumAge: 600000 });
+});
+
+// === Evening reminder, as a daily calendar event ===
+function drawReminder() {
+  const time = $('remindTime').value || '17:00', [h, m] = time.split(':').map(Number);
+  // Starts at the next time it's due. No time zone, so it stays at the same clock time wherever the phone is.
+  const start = new Date(); start.setHours(h, m, 0, 0);
+  if (start <= new Date()) start.setDate(start.getDate() + 1);
+  const end = new Date(start.getTime() + 10 * 60000), two = n => String(n).padStart(2, '0');
+  const stamp = d => `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}T${two(d.getHours())}${two(d.getMinutes())}00`;
+  const title = "Check tonight's rug", page = location.protocol.startsWith('http') ? location.origin + location.pathname : '';
+  $('remindFile').href = 'api/reminder?start=' + stamp(start);
+  $('remindGoogle').href = 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: title,
+    details: page, dates: `${stamp(start)}/${stamp(end)}`, recur: 'RRULE:FREQ=DAILY', ctz: Intl.DateTimeFormat().resolvedOptions().timeZone });
+  store('remindTime', time);
+}
+if (/^\d\d:\d\d$/.test(recall('remindTime'))) $('remindTime').value = recall('remindTime');
+$('remindTime').addEventListener('input', drawReminder);
+$('open').addEventListener('click', drawReminder);
+drawReminder();
 
 // === Saved place and forecast ===
 const savedPlace = recall('place'), savedForecast = recall('forecast');

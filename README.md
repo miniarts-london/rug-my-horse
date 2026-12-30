@@ -15,7 +15,7 @@ There are two versions:
 - Shows the temperature for each hour of the night
 - Lets you change the temperature for each rug and the hours that count as night
 - Shows your horse's name and photo, if you add them
-- Can remind you every evening to check
+- Can remind you every evening to check (the web page does this through your calendar)
 
 These are the starting temperatures, which you can change in Settings:
 

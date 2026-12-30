@@ -39,6 +39,16 @@ Send `android/app/build/outputs/apk/release/app-release.apk` to the phone and op
 
 This file is signed with a shared test key, which is fine between friends. Google Play needs a private key, and moving to one means uninstalling this version first.
 
+## Build in Expo's cloud
+
+This needs a free Expo account, and doesn't use this Mac's disk or memory. Run it in this folder, not the main one:
+
+    npx eas-cli@latest build --platform android --profile preview
+
+It gives a link to an APK. Use `--profile production` for the version Google Play needs.
+
+Cloud builds are signed with a private key that Expo keeps, so a phone won't update from the APK built on this Mac to a cloud one, or back. Uninstall first, or stick to one kind.
+
 ## Install on an iPhone
 
 1. Run `npx expo prebuild --platform ios`, then open `ios/Horserug.xcworkspace` in Xcode.
