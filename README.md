@@ -9,7 +9,9 @@ There are two versions:
 
 ## What the phone app does
 
-- Finds your horse's location by town search or your phone's location, and remembers it
+- Finds your horse's location by town, full address or your phone's location, and remembers it
+- Opens Google Maps with directions to that location
+- Shows Met Office weather warnings for the region your horse is in (UK only)
 - Saves 7 days of forecast, so both versions work without a connection
 - Shows tonight's rug, the average temperature and the coldest hour
 - Shows the temperature for each hour of the night
@@ -74,8 +76,10 @@ To change the time, edit `SEND_HOUR` in `lib/evening.mjs` and the two UTC hours 
 
 ## Privacy
 
-There is no account. Your chosen place, settings, and your horse's name and photo stay on your phone, or in your browser for the web page. If you set up the evening email, the addresses, horse names and places you enter are stored in your Vercel project. Town searches and the location's coordinates are sent to Open-Meteo to get the forecast. When you use your phone's location, the coordinates are first rounded to about 1 km.
+There is no account. Your chosen place, settings, and your horse's name and photo stay on your phone, or in your browser for the web page. If you set up the evening email, the addresses, horse names and places you enter are stored in your Vercel project. Town searches and the location's coordinates are sent to Open-Meteo to get the forecast. Full addresses are looked up by your phone's own address service, or by OpenStreetMap on the web page. To find which warnings apply, coordinates rounded to about 1 km are sent to postcodes.io. Pressing “Let’s go to see him!” sends the address, or the coordinates if you chose a town, to Google Maps. When you use an address or your phone's location, the coordinates are rounded to about 1 km before they go to Open-Meteo.
 
 ## Credits
 
-Weather by [Open-Meteo](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+Weather warnings by the [Met Office](https://weather.metoffice.gov.uk/warnings-and-advice/uk-warnings), © Crown copyright. Contains public sector information licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). UK regions are looked up with [postcodes.io](https://postcodes.io/).
+
+Weather by [Open-Meteo](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Address search on the web page uses [Nominatim](https://operations.osmfoundation.org/policies/nominatim/), © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).

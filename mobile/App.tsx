@@ -1,25 +1,50 @@
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, Image, Keyboard, Linking, Platform, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { AccessibilityInfo, Alert, AppState, Image, Keyboard, Linking, Platform, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from './src/components/Button';
+import { GearIcon } from './src/components/GearIcon';
 import { HorseArt } from './src/components/HorseArt';
 import { HourBars } from './src/components/HourBars';
 import { RugBands } from './src/components/RugBands';
 import { SettingsSheet } from './src/components/SettingsSheet';
 import { Txt } from './src/components/Txt';
-import { LocationRefused, currentPlace } from './src/location';
+import { Warnings } from './src/components/Warnings';
+import { LocationRefused, currentPlace, findAddress } from './src/location';
+import { directionsUrl } from './src/maps';
 import { photoUri } from './src/photo';
 import { DEFAULTS, average, deg, hh, localNow, makeRugs, nightHours, pickRug, savedLabel } from './src/rug';
 import type { Forecast, Settings } from './src/rug';
 import { loadForecast, loadPlace, loadSettings, saveForecast, savePlace, saveSettings } from './src/storage';
 import { colours } from './src/theme';
+import { WARNINGS_PAGE } from './src/warnings';
 import { BusyError, weather } from './src/weather';
 import type { Place } from './src/weather';
 
 const NO_FORECAST = "Couldn't get the forecast. Check your connection and try again.";
 const OUT_OF_DATE = 'The saved forecast is out of date. Connect to the internet to get a new one.';
 const HOUR = 36e5;
+
+const placeLabel = (p: Place) => {
+  const town = p.area ? `${p.name}, ${p.area}` : p.name;
+  return p.address && p.address !== p.name ? `${p.address} (near ${town})` : town;
+};
+
+// A number or comma means an address or postcode. Towns are still tried if that finds nothing.
+async function findPlaces(text: string): Promise<Place[]> {
+  let refused: unknown;
+  if (/[\d,]/.test(text)) {
+    try {
+      const found = await findAddress(text);
+      if (found.length) return found;
+    } catch (e) {
+      if (e instanceof LocationRefused) refused = e;
+    }
+  }
+  const towns = await weather.search(text);
+  if (!towns.length && refused) throw refused;
+  return towns;
+}
 
 function Main() {
   const insets = useSafeAreaInsets();
@@ -111,12 +136,15 @@ function Main() {
     if (!text) return;
     Keyboard.dismiss();
     try {
-      const results = await weather.search(text);
+      const results = await findPlaces(text);
       if (id !== request.current) return;
-      setNote(results.length ? 'Pick the right place:' : 'No match. Try a nearby town.');
+      setNote(results.length ? 'Pick the right place:' : 'No match. Try a nearby town, or a full address with its postcode.');
       setFound(results);
-    } catch {
-      if (id === request.current) setNote("Couldn't search. Check your connection and try again.");
+    } catch (e) {
+      if (id !== request.current) return;
+      setNote(e instanceof LocationRefused
+        ? 'Android needs the location permission to look up an address. Allow it in your phone’s settings, or search for a town.'
+        : "Couldn't search. Check your connection and try again.");
     }
   }
 
@@ -132,6 +160,10 @@ function Main() {
         ? 'Location is turned off for this app. Search for a town instead, or allow it in your phone’s settings.'
         : "Couldn't find your location. Search for a town instead.");
     }
+  }
+
+  function navigate(p: Place) {
+    Linking.openURL(directionsUrl(p)).catch(() => Alert.alert("Couldn't open Google Maps"));
   }
 
   useEffect(() => {
@@ -188,13 +220,13 @@ function Main() {
           <View style={[styles.column, sides]}>
             <View style={styles.top}>
               <Txt style={styles.question}>{searching ? `Where is ${horseName || 'your horse'}?` : 'Horse rug tonight'}</Txt>
-              <Button quiet title="Settings" onPress={() => setSettingsOpen(true)} />
+              <Button quiet title="Settings" icon={<GearIcon />} onPress={() => setSettingsOpen(true)} style={styles.settings} />
             </View>
             {searching && (
               <>
                 <View style={styles.form}>
                   <TextInput style={styles.input} onChangeText={text => { query.current = text; }} onSubmitEditing={search}
-                    accessibilityLabel="Where is your horse?" placeholder="Town or village" placeholderTextColor="#5d7370"
+                    accessibilityLabel="Where is your horse?" placeholder="Town or address" placeholderTextColor="#5d7370"
                     returnKeyType="search" autoCorrect={false} autoComplete="off" clearButtonMode="while-editing" />
                   <Button title="Search" onPress={search} />
                 </View>
@@ -205,7 +237,7 @@ function Main() {
             <Txt style={[styles.note, !searching && !message && styles.noNote]} accessibilityLiveRegion="polite">{message}</Txt>
             {(failed || incomplete) && place && <Button title="Try again" onPress={() => load(place, forecast ? 'pull' : 'new')} style={styles.retry} />}
             {found.map((p, i) => (
-              <Button key={i} quiet title={p.area ? `${p.name}, ${p.area}` : p.name} onPress={() => choose(p)} style={styles.place} />
+              <Button key={i} quiet title={placeLabel(p)} onPress={() => choose(p)} style={styles.place} />
             ))}
             <View accessibilityLiveRegion="polite">
               <View style={styles.result}>
@@ -216,8 +248,12 @@ function Main() {
                   <Txt style={styles.pick} accessibilityRole="header">{title}</Txt>
                 </View>
               </View>
-              <Txt style={styles.why}>{why}</Txt>
+              <View style={styles.whyRow}>
+                <Txt style={styles.why}>{why}</Txt>
+                {place && <Button quiet title="Let’s go to see him!" label={`Let’s go to see him! Directions to ${place.address ?? place.name} in Google Maps`} onPress={() => navigate(place)} />}
+              </View>
             </View>
+            {place && <Warnings place={place} updated={forecast?.savedAt} />}
           </View>
           <HorseArt rug={night?.rug} />
         </View>
@@ -235,7 +271,8 @@ function Main() {
           <Txt style={styles.footer}>
             Weather by <Txt style={styles.link} accessibilityRole="link" onPress={() => Linking.openURL('https://open-meteo.com/')}>Open-Meteo</Txt>
             {' ('}<Txt style={styles.link} accessibilityRole="link" onPress={() => Linking.openURL('https://creativecommons.org/licenses/by/4.0/')}>CC BY 4.0</Txt>
-            {"). The average doesn't allow for rain, wind, clipping or shelter."}
+            {'). Weather warnings by the '}<Txt style={styles.link} accessibilityRole="link" onPress={() => Linking.openURL(WARNINGS_PAGE)}>Met Office</Txt>
+            {", © Crown copyright. They cover a whole region, so check the areas listed. The average doesn't allow for rain, wind, clipping or shelter."}
           </Txt>
         </View>
       </ScrollView>
@@ -254,6 +291,7 @@ const styles = StyleSheet.create({
   header: { backgroundColor: colours.night, overflow: 'hidden' },
   column: { width: '100%', maxWidth: 676, alignSelf: 'center' },
   top: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 },
+  settings: { paddingHorizontal: 8 },
   question: { flexShrink: 1 },
   form: { flexDirection: 'row', gap: 8 },
   input: { flex: 1, minHeight: 48, borderRadius: 10, paddingHorizontal: 14, fontSize: 17, backgroundColor: colours.ink, color: colours.night },
@@ -267,7 +305,8 @@ const styles = StyleSheet.create({
   resultText: { flex: 1 },
   name: { color: colours.straw, fontWeight: '700', marginTop: 6 },
   photo: { width: 80, height: 80, borderRadius: 40, marginVertical: 6, backgroundColor: colours.panel },
-  why: { color: colours.soft, lineHeight: 25 },
+  whyRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
+  why: { flexGrow: 1, flexShrink: 1, flexBasis: 220, color: colours.soft, lineHeight: 25 },
   main: { paddingTop: 22 },
   heading: { fontSize: 20, fontWeight: '700', marginBottom: 10 },
   footer: { fontSize: 14, lineHeight: 21, color: colours.soft },

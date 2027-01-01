@@ -25,7 +25,9 @@ button{background:var(--straw);color:#2b2208;font-weight:700;cursor:pointer}
 #places button{width:100%;text-align:start;background:#24504d;color:var(--ink);font-weight:500;padding-block:8px}
 #note{margin:10px 0 0;min-height:1.5em;color:var(--straw)}
 h1{font-size:clamp(32px,9vw,50px);line-height:1.05;margin:6px 0}
-#why{margin:0;color:var(--soft)}
+#whyRow{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+#why{flex:1 1 220px;margin:0;color:var(--soft)}
+#navigate{display:grid;place-items:center;min-height:48px;border-radius:10px;padding:8px 14px;text-decoration:none}
 svg{overflow:visible;display:block;width:100%;max-height:44vh}
 header{overflow:clip}main{padding-block:22px 40px}
 h2{font-size:20px;margin:0 0 10px}
@@ -38,6 +40,7 @@ h2{font-size:20px;margin:0 0 10px}
 #bands .on{background:var(--ink);color:#123534;font-weight:700}
 #top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
 .quiet{background:#24504d;color:var(--ink);font-weight:500}
+#open{width:48px;flex:none;padding:0;display:grid;place-items:center}#open svg{width:26px;height:26px}
 button:disabled{opacity:.4;cursor:default}
 dialog{width:min(560px,calc(100vw - 16px));max-width:none;max-height:calc(100dvh - 24px);overflow:auto;border:0;border-radius:16px;padding:0 16px 22px;background:var(--field);color:var(--ink)}
 dialog::backdrop{background:#000a}
@@ -49,6 +52,11 @@ dialog p{margin:0 0 8px;font-size:15px;color:var(--soft)}
 .step div button{width:48px;padding:0}
 #placeName{flex:1 1 140px}
 #cancel,#locate{width:100%;margin-top:8px}
+#warnings{display:grid;gap:8px;margin-top:12px;font-size:15px;color:var(--soft)}
+#warnings p{margin:0}#warnings .failed{color:var(--straw)}
+.warning{display:block;padding:12px;border-left:8px solid var(--ink);border-radius:10px;background:var(--field);text-decoration:none}
+.warning b{display:block;font-size:17px;color:var(--ink)}.warning span{display:block}.warning u{display:block}
+.red{border-color:#ff5a4f}.amber{border-color:#ff9d2e}.yellow{border-color:#ffe14d}
 #remindTime{width:130px;flex:none;color-scheme:light}
 #remind{display:grid;gap:8px;margin:8px 0}
 #remind a{display:grid;place-items:center;min-height:48px;border-radius:10px;padding:8px 14px;background:#24504d;color:var(--ink);font-weight:500;text-decoration:none}
@@ -66,13 +74,14 @@ footer{font-size:14px;color:var(--soft)}a{color:inherit}
 </head>
 <body>
 <header><div class="in">
-  <div id="top"><label for="q" id="where">Where is your horse?</label><button type="button" class="quiet" id="open">Settings</button></div>
-  <form id="find"><input id="q" type="search" placeholder="Town or village" autocomplete="off" required><button>Search</button></form>
+  <div id="top"><label for="q" id="where">Where is your horse?</label><button type="button" class="quiet" id="open" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" stroke="currentColor" stroke-linejoin="round" d="M10.2 4.8L10.4 1.7L13.6 1.7L13.8 4.8L15.8 5.7L18.1 3.6L20.4 5.9L18.3 8.2L19.2 10.2L22.3 10.4L22.3 13.6L19.2 13.8L18.3 15.8L20.4 18.1L18.1 20.4L15.8 18.3L13.8 19.2L13.6 22.3L10.4 22.3L10.2 19.2L8.2 18.3L5.9 20.4L3.6 18.1L5.7 15.8L4.8 13.8L1.7 13.6L1.7 10.4L4.8 10.2L5.7 8.2L3.6 5.9L5.9 3.6L8.2 5.7ZM12 8.6a3.4 3.4 0 1 0 0 6.8a3.4 3.4 0 1 0 0-6.8Z"/></svg></button></div>
+  <form id="find"><input id="q" type="search" placeholder="Town or address" autocomplete="off" required><button>Search</button></form>
   <button type="button" class="quiet" id="locate">Use my current location</button>
   <button type="button" class="quiet" id="cancel" aria-label="Keep the current location" hidden>Cancel</button>
   <ul id="places"></ul>
   <p id="note" role="status"></p>
-  <div aria-live="polite"><div id="result"><img class="photo" id="photo" alt="" hidden><div><p id="name" hidden></p><h1 id="pick">Horse rug tonight</h1></div></div><p id="why">Choose a location to see which rug to use.</p></div>
+  <div aria-live="polite"><div id="result"><img class="photo" id="photo" alt="" hidden><div><p id="name" hidden></p><h1 id="pick">Horse rug tonight</h1></div></div><div id="whyRow"><p id="why">Choose a location to see which rug to use.</p><a class="quiet" id="navigate" target="_blank" rel="noopener" hidden>Let’s go to see him!</a></div></div>
+  <div id="warnings" aria-live="polite" hidden></div>
   <svg viewBox="40 20 350 250" role="img" aria-label="A horse wearing a rug">
     <circle cx="86" cy="58" r="17" fill="#f7f1e3"/>
     <path d="M-600 236Q0 216 215 232T1000 226V400H-600Z" fill="#0b2423"/>
@@ -89,7 +98,7 @@ footer{font-size:14px;color:var(--soft)}a{color:inherit}
 <main><div class="in">
   <section id="detail" hidden><h2 id="nightTitle"></h2><ul id="hours"></ul></section>
   <h2>Rug for the average temperature</h2><ul id="bands"></ul>
-  <footer>Weather by <a href="https://open-meteo.com/">Open-Meteo</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). The average doesn't allow for rain, wind, clipping or shelter.</footer>
+  <footer>Weather by <a href="https://open-meteo.com/">Open-Meteo</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). Address search © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Weather warnings by the <a href="https://weather.metoffice.gov.uk/warnings-and-advice/uk-warnings">Met Office</a>, © Crown copyright. They cover a whole region, so check the areas listed. The average doesn't allow for rain, wind, clipping or shelter.</footer>
 </div></main>
 <dialog id="settings" aria-labelledby="setTitle">
   <header><h2 id="setTitle">Settings</h2><button type="button" id="done">Done</button></header>
@@ -122,8 +131,8 @@ const makeRugs = ({ none, fleece, light, mid }) => [
   { name: 'No rug',       min: none,      range: `${signed(none)}°C and above`,             quilt: 0 },
   { name: 'Fleece',       min: fleece,    range: `${signed(fleece)} to ${signed(none)}°C`,  colour: '#e4d3b0', quilt: 0 },
   { name: 'Light weight', min: light,     range: `${signed(light)} to ${signed(fleece)}°C`, colour: '#6fb7d6', quilt: 0 },
-  { name: 'Mid weight',   min: mid,       range: `${signed(mid)} to ${signed(light)}°C`,    colour: '#d9583f', quilt: 0.6 },
-  { name: 'Heavy weight', min: -Infinity, range: `Below ${signed(mid)}°C`,                  colour: '#a3264a', quilt: 1 },
+  { name: 'Mid weight',   min: mid,       range: `${signed(mid)} to ${signed(light)}°C`,    colour: '#8e1f3f', quilt: 0.6 },
+  { name: 'Heavy weight', min: -Infinity, range: `Below ${signed(mid)}°C`,                  colour: '#40549f', quilt: 1 },
 ];
 // Limits stay in order from -20 to 30. The night always crosses midnight, which nightHours relies on.
 const validLimits = l => !!l && [30, l.none, l.fleece, l.light, l.mid, -20].every((v, i, all) =>
@@ -159,6 +168,34 @@ const weather = {
     };
   },
 };
+
+// === Address search, for what the town search can't find. To change provider, replace this function. ===
+// OpenStreetMap's free service: only search on a button press, never while typing, and at most once a second.
+// https://operations.osmfoundation.org/policies/nominatim/
+// -> [{ name: the nearest town, area, lat, lon, address: what was typed }]
+async function findAddress(address) {
+  const list = await weather.get('https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&accept-language=en&q=' + encodeURIComponent(address));
+  const round = n => Math.round(n * 100) / 100; // about 1 km, plenty for a forecast
+  const places = list.map(({ lat, lon, address: a = {} }) => {
+    const name = a.village || a.town || a.city || a.hamlet || a.suburb || a.municipality || address;
+    return { name, area: [a.county, a.state, a.country].filter((x, i, all) => x && x !== name && all.indexOf(x) === i).join(', '), lat: round(+lat), lon: round(+lon), address };
+  });
+  return places.filter((p, i) => places.findIndex(o => o.name === p.name && o.area === p.area) === i);
+}
+// A number or comma means an address or postcode. Towns are still tried if that finds nothing.
+async function findPlaces(text) {
+  const found = /[\d,]/.test(text) ? await findAddress(text).catch(() => []) : [];
+  return found.length ? found : weather.search(text);
+}
+function placeLabel(p) {
+  const town = p.area ? `${p.name}, ${p.area}` : p.name;
+  return p.address && p.address !== p.name ? `${p.address} (near ${town})` : town;
+}
+// Keep in step with mobile/src/maps.ts. The town is added because a street name on its own could match a different town.
+function directionsUrl({ name, lat, lon, address }) {
+  const to = !address ? `${lat},${lon}` : address.toLowerCase().includes(name.toLowerCase()) ? address : `${address}, ${name}`;
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(to)}&dir_action=navigate`;
+}
 
 // === Rug logic ===
 const addDays = (day, n) => new Date(Date.parse(day + 'T00:00Z') + n * 864e5).toISOString().slice(0, 10);
@@ -219,7 +256,7 @@ function show(place, list) {
 }
 async function choose(place) {
   const id = ++request;
-  current = place; failed = false; changing = false; drawSearch(); store('place', place);
+  current = place; failed = false; changing = false; drawSearch(); store('place', place); checkWarnings();
   $('places').replaceChildren(); $('note').textContent = 'Getting the forecast…';
   clearPick(place.name, place.area);
   try {
@@ -238,6 +275,7 @@ function redraw() {
 async function refresh() {
   const place = current;
   if (!place || $('places').children.length) return;
+  checkWarnings();
   const id = ++request;
   try {
     const f = await weather.forecast(place), list = nightHours(f, settings.night);
@@ -251,12 +289,44 @@ async function refresh() {
 }
 function keep(place, forecast) { shown = { place, forecast }; store('forecast', { lat: place.lat, lon: place.lon, ...forecast }); }
 
+// === Met Office warnings, from api/warnings.mjs. Checked again every 10 minutes, and with each new forecast. ===
+const WARNINGS_PAGE = 'https://weather.metoffice.gov.uk/warnings-and-advice/uk-warnings';
+let warned = { key: '', at: 0, ok: false }, warningRequest = 0;
+async function checkWarnings(age = 60000) {
+  if (!current) return;
+  const key = `${current.lat},${current.lon}`, box = $('warnings');
+  if (warned.key === key && Date.now() - warned.at < (warned.ok ? age : 30000)) return;
+  if (warned.key !== key) { box.hidden = false; box.replaceChildren(el('p', 'Checking for weather warnings…')); }
+  warned = { key, at: Date.now(), ok: true };
+  const id = ++warningRequest;
+  const link = (href, cls) => { const a = el('a', null, cls); a.href = href; a.target = '_blank'; a.rel = 'noopener'; return a; };
+  try {
+    const { region, warnings } = await weather.get(`api/warnings?lat=${current.lat.toFixed(2)}&lon=${current.lon.toFixed(2)}`);
+    if (id !== warningRequest) return;
+    if (!region) box.replaceChildren(el('p', 'Weather warnings are only available for the UK.'));
+    else if (!warnings.length) box.replaceChildren(el('p', `No Met Office warnings for ${region}.`));
+    else box.replaceChildren(...warnings.map(w => {
+      const a = link(w.link, `warning ${w.level}`); a.append(el('b', w.title), el('span', w.text), el('u', 'Met Office details')); return a;
+    }));
+  } catch {
+    if (id !== warningRequest) return;
+    warned.ok = false;
+    const p = el('p', 'Couldn’t check for weather warnings. ', 'failed'), a = link(WARNINGS_PAGE); a.textContent = 'See the Met Office website';
+    p.append(a); box.replaceChildren(p);
+  }
+}
+
 // The search only shows until a place is chosen. After that it is reached from Settings.
 function drawSearch() {
   const searching = !current || changing;
   $('find').hidden = $('locate').hidden = !searching; $('cancel').hidden = !changing;
   $('where').textContent = searching ? `Where is ${horse.name.trim() || 'your horse'}?` : 'Horse rug tonight';
-  $('placeName').textContent = current ? [current.name, current.area].filter(Boolean).join(', ') : 'Not chosen yet';
+  $('placeName').textContent = current ? current.address || [current.name, current.area].filter(Boolean).join(', ') : 'Not chosen yet';
+  $('navigate').hidden = !current;
+  if (current) {
+    $('navigate').href = directionsUrl(current);
+    $('navigate').setAttribute('aria-label', `Let’s go to see him! Directions to ${current.address || current.name} in Google Maps`);
+  }
   $('change').textContent = current ? 'Change location' : 'Choose location';
 }
 $('change').addEventListener('click', () => {
@@ -274,11 +344,11 @@ $('find').addEventListener('submit', async ev => {
   $('places').replaceChildren(); if (!text) return;
   $('note').textContent = 'Searching…';
   try {
-    const found = await weather.search(text);
+    const found = await findPlaces(text);
     if (id !== request) return;
-    $('note').textContent = found.length ? 'Pick the right place:' : 'No match. Try a nearby town.';
+    $('note').textContent = found.length ? 'Pick the right place:' : 'No match. Try a nearby town, or a full address with its postcode.';
     $('places').replaceChildren(...found.map(p => {
-      const li = el('li'), b = el('button', p.area ? `${p.name}, ${p.area}` : p.name);
+      const li = el('li'), b = el('button', placeLabel(p));
       b.type = 'button'; b.addEventListener('click', () => choose(p)); li.append(b); return li;
     }));
   } catch (e) { if (id === request) $('note').textContent = "Couldn't search. Check your connection and try again."; }
@@ -397,6 +467,7 @@ if (typeof savedPlace?.name === 'string' && Number.isFinite(savedPlace.lat) && N
 const idle = () => !document.hidden && !changing && (failed || !$('note').textContent || $('note').textContent === OUT_OF_DATE);
 addEventListener('online', () => { if (idle()) refresh(); });
 document.addEventListener('visibilitychange', () => { if (idle()) refresh(); });
+setInterval(() => { if (!document.hidden) checkWarnings(600000); }, 60000);
 setInterval(() => { if (idle() && (failed || !shown || Date.now() - shown.forecast.savedAt > 36e5)) refresh(); }, 30000);
 // Keeps a copy of this page so it opens without a connection.
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -96,7 +96,7 @@ export function SettingsSheet({ place, onChangePlace, visible, settings, onChang
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
             <Txt style={styles.heading} accessibilityRole="header">Location</Txt>
             <View style={styles.row}>
-              <Txt style={styles.label}>{place ? [place.name, place.area].filter(Boolean).join(', ') : 'Not chosen yet'}</Txt>
+              <Txt style={styles.label}>{place ? place.address ?? [place.name, place.area].filter(Boolean).join(', ') : 'Not chosen yet'}</Txt>
               <Button quiet title={place ? 'Change location' : 'Choose location'} onPress={onChangePlace} />
             </View>
 

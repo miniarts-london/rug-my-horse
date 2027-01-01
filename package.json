@@ -2,7 +2,7 @@
   "name": "rug-my-horse",
   "private": true,
   "scripts": {
-    "test": "node --test lib/evening.test.mjs"
+    "test": "node --test lib/evening.test.mjs lib/warnings.test.mjs"
   },
   "dependencies": {
     "nodemailer": "^11.4.1"

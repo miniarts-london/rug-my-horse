@@ -29,8 +29,8 @@ export function makeRugs({ none, fleece, light, mid }: Limits): Rug[] {
     { name: 'No rug', min: none, range: `${signed(none)}°C and above`, quilt: 0 },
     { name: 'Fleece', min: fleece, range: `${signed(fleece)} to ${signed(none)}°C`, colour: '#e4d3b0', quilt: 0 },
     { name: 'Light weight', min: light, range: `${signed(light)} to ${signed(fleece)}°C`, colour: '#6fb7d6', quilt: 0 },
-    { name: 'Mid weight', min: mid, range: `${signed(mid)} to ${signed(light)}°C`, colour: '#d9583f', quilt: 0.6 },
-    { name: 'Heavy weight', min: -Infinity, range: `Below ${signed(mid)}°C`, colour: '#a3264a', quilt: 1 },
+    { name: 'Mid weight', min: mid, range: `${signed(mid)} to ${signed(light)}°C`, colour: '#8e1f3f', quilt: 0.6 },
+    { name: 'Heavy weight', min: -Infinity, range: `Below ${signed(mid)}°C`, colour: '#40549f', quilt: 1 },
   ];
 }
 

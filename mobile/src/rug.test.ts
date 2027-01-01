@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { directionsUrl } from './maps.ts';
 import { DEFAULTS, addDays, average, cleanForecast, cleanSettings, deg, localNow, makeRugs, nightHours, pickRug } from './rug.ts';
 import type { Hour } from './rug.ts';
 
@@ -60,4 +61,12 @@ test('bad saved settings fall back to defaults', () => {
   const good = { limits: { none: 18, fleece: 12, light: 6, mid: -2 }, night: { start: 20, end: 7 }, reminder: { on: true, hour: 16, minute: 30 }, horseName: 'Bella', horsePhoto: 'horse-1.jpg' };
   assert.deepEqual(cleanSettings(good), good);
   assert.deepEqual(cleanSettings({ limits: { fleece: 17, light: 6, mid: -2 } }).limits, { none: 18, fleece: 17, light: 6, mid: -2 });
+});
+test('directions link keeps the sign of each coordinate', () =>
+  assert.equal(directionsUrl({ name: 'Sydney', lat: -33.87, lon: 151.21 }),
+    'https://www.google.com/maps/dir/?api=1&destination=-33.87%2C151.21&dir_action=navigate'));
+test('directions go to the address, with its town added once', () => {
+  const to = (address: string) => new URL(directionsUrl({ name: 'Exning', lat: 52.27, lon: 0.37, address })).searchParams.get('destination');
+  assert.equal(to('1 Oak & Ash Lane'), '1 Oak & Ash Lane, Exning');
+  assert.equal(to('1 Oak Lane, exning, CB8 7AA'), '1 Oak Lane, exning, CB8 7AA');
 });

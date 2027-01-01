@@ -1,6 +1,7 @@
 import type { Forecast } from './rug';
 
-export type Place = { name: string; area: string; lat: number; lon: number };
+/** `address` is what was typed, when the place was found by its full address. `name` is then the nearest town. */
+export type Place = { name: string; area: string; lat: number; lon: number; address?: string };
 export class BusyError extends Error {}
 
 async function get(url: string) {

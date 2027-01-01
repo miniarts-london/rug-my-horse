@@ -16,7 +16,8 @@ const write = (key: string, value: unknown) => AsyncStorage.setItem(key, JSON.st
 export async function loadPlace(): Promise<Place | null> {
   const p = await read('place');
   return typeof p?.name === 'string' && Number.isFinite(p.lat) && Number.isFinite(p.lon)
-    ? { name: p.name, area: typeof p.area === 'string' ? p.area : '', lat: p.lat, lon: p.lon } : null;
+    ? { name: p.name, area: typeof p.area === 'string' ? p.area : '', lat: p.lat, lon: p.lon,
+        ...(typeof p.address === 'string' && { address: p.address }) } : null;
 }
 export const savePlace = (place: Place) => write('place', place);
 // Only the chosen place's forecast is kept.
