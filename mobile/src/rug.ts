@@ -56,7 +56,14 @@ const tenth = (n: number) => Math.round(n * 10) / 10 || 0; // `|| 0` turns -0 in
 // Rounded to 0.1 before picking, so the rug always agrees with the figure shown.
 export const average = (list: Hour[]) => tenth(list.reduce((s, h) => s + h.temp, 0) / list.length);
 export const deg = (t: number) => tenth(t).toFixed(1);
-export const pickRug = (avg: number, rugs: Rug[]) => rugs.find(r => avg >= r.min)!;
+// A long cold spell needs the heavy rug, however mild the rest of the night is. The hours needn't be in a row.
+export const COLD = { temp: 1, hours: 5 };
+export const coldHours = (list: Hour[]) => list.filter(h => tenth(h.temp) <= COLD.temp).length;
+export const pickRug = (avg: number, rugs: Rug[], cold: number) =>
+  cold >= COLD.hours ? rugs.at(-1)! : rugs.find(r => avg >= r.min)!;
+/** Why the rug is heavier than the average suggests, or '' if it isn't. */
+export const coldReason = (avg: number, rugs: Rug[], cold: number) =>
+  pickRug(avg, rugs, cold) === pickRug(avg, rugs, 0) ? '' : ` It is ${COLD.temp}°C or below for ${cold} hours, so use the heavy weight.`;
 
 const pad = (n: number) => String(n).padStart(2, '0');
 /** The phone's own time, such as "Mon 28 Dec, 12:34". */

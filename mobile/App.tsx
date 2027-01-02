@@ -13,7 +13,7 @@ import { Warnings } from './src/components/Warnings';
 import { LocationRefused, currentPlace, findAddress } from './src/location';
 import { directionsUrl } from './src/maps';
 import { photoUri } from './src/photo';
-import { DEFAULTS, average, deg, hh, localNow, makeRugs, nightHours, pickRug, savedLabel } from './src/rug';
+import { DEFAULTS, average, coldHours, coldReason, deg, hh, localNow, makeRugs, nightHours, pickRug, savedLabel } from './src/rug';
 import type { Forecast, Settings } from './src/rug';
 import { loadForecast, loadPlace, loadSettings, saveForecast, savePlace, saveSettings } from './src/storage';
 import { colours } from './src/theme';
@@ -68,8 +68,8 @@ function Main() {
   const night = useMemo(() => {
     if (!forecast) return null;
     try {
-      const list = nightHours({ now: localNow(forecast.offset, now), hours: forecast.hours }, settings.night), avg = average(list);
-      return { list, avg, low: Math.min(...list.map(h => h.temp)), rug: pickRug(avg, rugs) };
+      const list = nightHours({ now: localNow(forecast.offset, now), hours: forecast.hours }, settings.night), avg = average(list), cold = coldHours(list);
+      return { list, avg, low: Math.min(...list.map(h => h.temp)), rug: pickRug(avg, rugs, cold), reason: coldReason(avg, rugs, cold) };
     } catch {
       return null;
     }
@@ -83,7 +83,7 @@ function Main() {
   const horseName = settings.horseName.trim();
   const title = night ? night.rug.name : place ? place.name : 'Horse rug tonight';
   const why = night && place
-    ? `${place.name} averages ${deg(night.avg)}°C tonight. The coldest hour is ${deg(night.low)}°C.`
+    ? `${place.name} averages ${deg(night.avg)}°C tonight. The coldest hour is ${deg(night.low)}°C.${night.reason}`
     : place ? place.area : 'Choose a location to see which rug to use.';
 
   function changePlace() {
@@ -272,7 +272,7 @@ function Main() {
             Weather by <Txt style={styles.link} accessibilityRole="link" onPress={() => Linking.openURL('https://open-meteo.com/')}>Open-Meteo</Txt>
             {' ('}<Txt style={styles.link} accessibilityRole="link" onPress={() => Linking.openURL('https://creativecommons.org/licenses/by/4.0/')}>CC BY 4.0</Txt>
             {'). Weather warnings by the '}<Txt style={styles.link} accessibilityRole="link" onPress={() => Linking.openURL(WARNINGS_PAGE)}>Met Office</Txt>
-            {", © Crown copyright. They cover a whole region, so check the areas listed. The average doesn't allow for rain, wind, clipping or shelter."}
+            {", © Crown copyright. They cover a whole region, so check the areas listed. The rug is always heavy weight if 5 hours or more are 1°C or below. It doesn't allow for rain, wind, clipping or shelter."}
           </Txt>
         </View>
       </ScrollView>

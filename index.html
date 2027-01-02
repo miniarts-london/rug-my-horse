@@ -98,7 +98,7 @@ footer{font-size:14px;color:var(--soft)}a{color:inherit}
 <main><div class="in">
   <section id="detail" hidden><h2 id="nightTitle"></h2><ul id="hours"></ul></section>
   <h2>Rug for the average temperature</h2><ul id="bands"></ul>
-  <footer>Weather by <a href="https://open-meteo.com/">Open-Meteo</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). Address search © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Weather warnings by the <a href="https://weather.metoffice.gov.uk/warnings-and-advice/uk-warnings">Met Office</a>, © Crown copyright. They cover a whole region, so check the areas listed. The average doesn't allow for rain, wind, clipping or shelter.</footer>
+  <footer>Weather by <a href="https://open-meteo.com/">Open-Meteo</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). Address search © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Weather warnings by the <a href="https://weather.metoffice.gov.uk/warnings-and-advice/uk-warnings">Met Office</a>, © Crown copyright. They cover a whole region, so check the areas listed. The rug is always heavy weight if 5 hours or more are 1°C or below. It doesn't allow for rain, wind, clipping or shelter.</footer>
 </div></main>
 <dialog id="settings" aria-labelledby="setTitle">
   <header><h2 id="setTitle">Settings</h2><button type="button" id="done">Done</button></header>
@@ -215,7 +215,11 @@ function nightHours({ offset, hours }, night) {
 // Rounded to 0.1 before picking, so the rug always agrees with the figure shown.
 const average = list => Math.round(list.reduce((s, h) => s + h.temp, 0) / list.length * 10) / 10 || 0;
 const deg = t => (Math.round(t * 10) / 10 || 0).toFixed(1);
-const pickRug = (avg, rugs) => rugs.find(r => avg >= r.min);
+// A long cold spell needs the heavy rug, however mild the rest of the night is. The hours needn't be in a row.
+const COLD = { temp: 1, hours: 5 };
+const coldHours = list => list.filter(h => +deg(h.temp) <= COLD.temp).length;
+const pickRug = (avg, rugs, cold) => cold >= COLD.hours ? rugs.at(-1) : rugs.find(r => avg >= r.min);
+const coldReason = (avg, rugs, cold) => pickRug(avg, rugs, cold) === pickRug(avg, rugs, 0) ? '' : ` It is ${COLD.temp}°C or below for ${cold} hours, so use the heavy weight.`;
 
 // === Screen ===
 const $ = id => document.getElementById(id);
@@ -240,10 +244,10 @@ function clearPick(title, why) {
 }
 function show(place, list) {
   const { night, limits } = settings;
-  const avg = average(list), rug = pickRug(avg, makeRugs(limits)), temps = list.map(h => h.temp);
+  const avg = average(list), rugs = makeRugs(limits), cold = coldHours(list), rug = pickRug(avg, rugs, cold), temps = list.map(h => h.temp);
   const low = Math.min(...temps), high = Math.max(...temps);
   $('pick').textContent = rug.name;
-  $('why').textContent = `${place.name} averages ${deg(avg)}°C tonight. The coldest hour is ${deg(low)}°C.`;
+  $('why').textContent = `${place.name} averages ${deg(avg)}°C tonight. The coldest hour is ${deg(low)}°C.${coldReason(avg, rugs, cold)}`;
   $('rugArt').style.display = rug.colour ? '' : 'none'; $('quilt').style.opacity = rug.quilt;
   if (rug.colour) document.documentElement.style.setProperty('--rug', rug.colour);
   $('nightTitle').textContent = `Hour by hour, ${hh(night.start)} to ${hh(night.end)}`;

@@ -29,7 +29,9 @@ These are the starting temperatures, which you can change in Settings:
 | 0 to 5°C | Mid weight |
 | Below 0°C | Heavy weight |
 
-The average doesn't allow for rain, wind, clipping or shelter, so use your own judgement too.
+If 5 hours or more of the night are 1°C or below, the app always picks the heavy weight rug, even when the average is higher. The hours don't have to be in a row.
+
+The forecast pick doesn't allow for rain, wind, clipping or shelter, so use your own judgement too.
 
 ## Run the phone app
 
