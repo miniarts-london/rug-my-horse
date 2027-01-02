@@ -250,7 +250,7 @@ function Main() {
               </View>
               <View style={styles.whyRow}>
                 <Txt style={styles.why}>{why}</Txt>
-                {place && <Button quiet title="Let’s go to see him!" label={`Let’s go to see him! Directions to ${place.address ?? place.name} in Google Maps`} onPress={() => navigate(place)} />}
+                {place && <Button quiet title={`Let’s go to see ${horseName || 'your horse'}`} label={`Let’s go to see him! Directions to ${place.address ?? place.name} in Google Maps`} onPress={() => navigate(place)} />}
               </View>
             </View>
             {place && <Warnings place={place} updated={forecast?.savedAt} />}
